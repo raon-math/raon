@@ -158,7 +158,7 @@ const LS = {
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200); }
 
 
-const APP_VER = '2026.11.30-3';
+const APP_VER = '2026.11.30-4';
 const COLS = ['students', 'assignments', 'subs', 'points', 'tests', 'scores', 'notices', 'lectures', 'apps', 'config'];
 const S = { avgs: null }; COLS.forEach(c => S[c] = {});
 let loaded = false, loadNote = '', info = null, syncing = 0, loadSeq = 0;
@@ -575,6 +575,7 @@ async function checkSub(aid, sid, give) {
 }
 
 
+let sOpen = '';
 function tStudents() {
   const st = students(), cls = classes();
   return `<div class="card"><b>학생 등록</b>
@@ -584,10 +585,12 @@ function tStudents() {
     <datalist id="clsList">${cls.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
     <button class="btn primary full" onclick="addStudent()">등록하기</button></div>
     <h2>학생 목록 (${st.length}명)</h2>
-    ${st.length ? groupByCls(st).map(([c, ss]) => `<div class="clshead"><b>${esc(c)}</b><span class="muted">${ss.length}명</span></div>
-      <div class="card list">${ss.map(s => `<div class="item" style="cursor:pointer" onclick="openStudent('${s.id}')">
+    ${st.length ? (() => { const gs = groupByCls(st); if (sOpen && !gs.some(g => g[0] === sOpen)) sOpen = ''; const g = gs.find(x => x[0] === sOpen);
+      return `<div class="tiles">${gs.map(([c, ss]) => `<div class="tile ptile ${sOpen === c ? 'open on' : ''}" onclick="sOpen=sOpen==='${esc(c)}'?'':'${esc(c)}';render()"><b>${esc(c)}</b><div class="muted" style="font-size:12px">${ss.length}명</div></div>`).join('')}</div>
+      ${g ? `<div class="ppanel"><div class="row between"><b>${esc(sOpen)} · ${g[1].length}명</b><button class="btn sm" onclick="sOpen='';render()">닫기</button></div>
+      <div class="list">${g[1].map(s => `<div class="item" style="cursor:pointer" onclick="openStudent('${s.id}')">
       <div class="grow"><b>${esc(s.name)}</b><div class="muted">카드 ${esc(s.card)}</div></div>
-      <div class="pts">${ptsOf(s.id).toLocaleString()} P</div><span class="muted">›</span></div>`).join('')}</div>`).join('') : `<div class="card empty">등록된 학생이 없어요.</div>`}`;
+      <div class="pts">${ptsOf(s.id).toLocaleString()} P</div><span class="muted">›</span></div>`).join('')}</div></div>` : `<p class="muted" style="margin:8px 4px 0;font-size:12px">반을 누르면 학생 목록이 나와요.</p>`}`; })() : `<div class="card empty">등록된 학생이 없어요.</div>`}`;
 }
 async function addStudent() {
   const name = $('#sname').value.trim(), card = $('#scard').value.trim(), cls = $('#scls').value.trim();
