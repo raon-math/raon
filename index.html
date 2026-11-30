@@ -119,6 +119,7 @@ textarea{min-height:70px;resize:vertical}
 .ring span{width:50px;height:50px;border-radius:50%;background:#fff;display:grid;place-items:center;font-weight:900;font-size:14px;color:var(--ink)}
 .hwrow{padding:12px 0;border-top:1px solid var(--line);cursor:pointer}
 .hwrow:first-child{border-top:0;padding-top:4px}
+.hwdone .grow{color:var(--sub)}
 .todo{display:flex;align-items:flex-start;gap:12px;padding:14px 2px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
 .todo:last-child{border-bottom:0}
 .todo.locked{cursor:default}
@@ -157,7 +158,7 @@ const LS = {
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200); }
 
 
-const APP_VER = '2026.11.28-3';
+const APP_VER = '2026.11.30-3';
 const COLS = ['students', 'assignments', 'subs', 'points', 'tests', 'scores', 'notices', 'lectures', 'apps', 'config'];
 const S = { avgs: null }; COLS.forEach(c => S[c] = {});
 let loaded = false, loadNote = '', info = null, syncing = 0, loadSeq = 0;
@@ -309,7 +310,7 @@ function render() {
 }
 function nav(items, cur, setter) {
   return `<nav class="bottom"><div class="in">${items.map(([k, ic, label]) =>
-    `<button class="${cur === k ? 'on' : ''}" onclick="${setter}='${k}';formDirty=false;closeModal();render();scrollTo(0,0)"><b>${ic}</b>${label}</button>`).join('')}</div></nav>`;
+    `<button class="${cur === k ? 'on' : ''}" onclick="${setter}='${k}';formDirty=false;closeModal(true);render();scrollTo(0,0)"><b>${ic}</b>${label}</button>`).join('')}</div></nav>`;
 }
 
 
@@ -389,7 +390,7 @@ async function teacherLogin() {
     sess = { role: 'teacher', pin: p }; LS.set('raon_sess', sess); ttab = 'dash'; loaded = false; render(); load();
   } catch (e) { $('#lerr').textContent = e.message; }
 }
-function logout() { lstep = 'id'; sess = null; LS.set('raon_sess', null); loaded = false; loadSeq++; COLS.forEach(c => S[c] = {}); S.avgs = null; closeModal(); render(); }
+function logout() { closeModal(true); lstep = 'id'; sess = null; LS.set('raon_sess', null); loaded = false; loadSeq++; COLS.forEach(c => S[c] = {}); S.avgs = null; closeModal(); render(); }
 
 
 function statusBadge(sub, a) {
@@ -480,7 +481,7 @@ function renderTeacher() {
   else if (ttab === 'notice') body = tNotice();
   else body = tSettings();
   app.innerHTML = `<header class="top"><div><small>관리자</small><b>The 라온수학</b></div>
-    <div class="acts"><button class="ghost" onclick="ttab='settings';closeModal();render()">설정</button><button class="ghost" onclick="logout()">로그아웃</button></div></header>
+    <div class="acts"><button class="ghost" onclick="ttab='settings';closeModal(true);render()">설정</button><button class="ghost" onclick="logout()">로그아웃</button></div></header>
     ${banner()}<main>${body}</main>
     ${nav([['dash', '📋', '현황'], ['students', '👥', '학생'], ['hw', '📝', '과제'], ['points', '⭐', '포인트'], ['tests', '📊', '테스트'], ['notice', '📢', '공지']], ttab, 'ttab')}`;
 }
@@ -540,10 +541,12 @@ function openClass(c, scope) {
       const tg = sts[1].filter(s => forStu(a, s));
       if (!tg.length) return '';
       const done = tg.filter(s => subOf(a.id, s.id)), miss = tg.filter(s => !subOf(a.id, s.id));
-      return `<div class="hwrow" onclick="openHW('${a.id}')">
-        <div class="row between"><span class="grow">${esc(a.title)}${a.sids ? ' <span class="badge b-amber">개별</span>' : ''}${a.due ? ` <span class="muted" style="${a.due < today() ? 'color:var(--red)' : ''}">${md(a.due)}${a.due < today() ? ' 지남' : ''}</span>` : ''}</span><b>${done.length}/${tg.length}</b></div>
-        <div class="bar"><i style="width:${done.length / tg.length * 100}%"></i></div>
-        ${miss.length ? `<div class="muted" style="margin-top:4px">미제출: ${miss.map(s => esc(s.name)).join(', ')}</div>` : `<div class="muted" style="margin-top:4px;color:var(--green)">모두 제출했어요</div>`}
+      const chk = tg.filter(s => (subOf(a.id, s.id) || {}).status === 'checked'), wait = done.filter(s => subOf(a.id, s.id).status !== 'checked'), allChk = chk.length === tg.length;
+      return `<div class="hwrow${allChk ? ' hwdone' : ''}" onclick="openHW('${a.id}')">
+        <div class="row between"><span class="grow">${esc(a.title)}${a.sids ? ' <span class="badge b-amber">개별</span>' : ''}${a.due ? ` <span class="muted" style="${a.due < today() ? 'color:var(--red)' : ''}">${md(a.due)}${a.due < today() ? ' 지남' : ''}</span>` : ''}</span>${allChk ? '<span class="badge b-green">✓ 확인 완료</span>' : `<b>${done.length}/${tg.length}</b>`}</div>
+        ${allChk ? '' : `<div class="bar"><i style="width:${done.length / tg.length * 100}%"></i></div>
+        <div class="muted" style="margin-top:4px">확인 ${chk.length}/${tg.length}${wait.length ? ` · <span style="color:var(--blue)">확인 대기: ${wait.map(s => esc(s.name)).join(', ')}</span>` : ''}</div>
+        ${miss.length ? `<div class="muted">미제출: ${miss.map(s => esc(s.name)).join(', ')}</div>` : ''}`}
       </div>`;
     }).filter(Boolean);
     const per = sts[1].map(s => { const mine = list.filter(a => forStu(a, s)), left = mine.filter(a => !subOf(a.id, s.id)).length; return `<div class="item"><span class="grow">${esc(s.name)}</span>${mine.length ? (left ? `<span class="badge b-red">남은 과제 ${left}</span>` : '<span class="badge b-green">모두 제출</span>') : '<span class="muted">과제 없음</span>'}</div>`; }).join('');
@@ -557,7 +560,7 @@ function hwCard(a) {
   const tg = targets(a), done = tg.filter(s => subOf(a.id, s.id)), chk = tg.filter(s => (subOf(a.id, s.id) || {}).status === 'checked');
   const missing = tg.filter(s => !subOf(a.id, s.id));
   return `<div class="card tap" onclick="openHW('${a.id}')">
-    <div class="row between"><b class="grow">${esc(a.title)}</b><span>${hwTargetBadge(a)}</span></div>
+    <div class="row between"><b class="grow">${esc(a.title)}</b><span>${tg.length && chk.length === tg.length ? '<span class="badge b-green">✓ 확인 완료</span> ' : ''}${hwTargetBadge(a)}</span></div>
     <div class="muted">${a.due ? '마감 ' + md(a.due) + (a.due < today() ? ' <span style="color:var(--red)">(지남)</span>' : '') + ' · ' : ''}제출 ${done.length}/${tg.length} · 확인 ${chk.length}</div>
     <div class="bar"><i style="width:${tg.length ? done.length / tg.length * 100 : 0}%"></i></div>
     ${missing.length && missing.length < tg.length + 1 ? `<div class="muted" style="margin-top:8px">미제출: ${missing.map(s => esc(s.name)).join(', ')}</div>` : ''}
@@ -581,9 +584,10 @@ function tStudents() {
     <datalist id="clsList">${cls.map(c => `<option value="${esc(c)}">`).join('')}</datalist>
     <button class="btn primary full" onclick="addStudent()">등록하기</button></div>
     <h2>학생 목록 (${st.length}명)</h2>
-    <div class="card list">${st.length ? st.map(s => `<div class="item" style="cursor:pointer" onclick="openStudent('${s.id}')">
-      <div class="grow"><b>${esc(s.name)}</b> <span class="muted">${esc(s.cls || '')}</span><div class="muted">카드 ${esc(s.card)}</div></div>
-      <div class="pts">${ptsOf(s.id).toLocaleString()} P</div><span class="muted">›</span></div>`).join('') : `<div class="empty">등록된 학생이 없어요.</div>`}</div>`;
+    ${st.length ? groupByCls(st).map(([c, ss]) => `<div class="clshead"><b>${esc(c)}</b><span class="muted">${ss.length}명</span></div>
+      <div class="card list">${ss.map(s => `<div class="item" style="cursor:pointer" onclick="openStudent('${s.id}')">
+      <div class="grow"><b>${esc(s.name)}</b><div class="muted">카드 ${esc(s.card)}</div></div>
+      <div class="pts">${ptsOf(s.id).toLocaleString()} P</div><span class="muted">›</span></div>`).join('')}</div>`).join('') : `<div class="card empty">등록된 학생이 없어요.</div>`}`;
 }
 async function addStudent() {
   const name = $('#sname').value.trim(), card = $('#scard').value.trim(), cls = $('#scls').value.trim();
@@ -710,7 +714,8 @@ function openHW(aid) {
   openModal(() => {
     const a = S.assignments[aid]; if (!a) return null;
     const tg = targets(a);
-    return `<h3>${esc(a.title)}</h3><div class="muted">${hwTargetBadge(a)}${a.due ? ' · 마감 ' + md(a.due) : ''}</div>
+    const nChk = tg.filter(s => (subOf(aid, s.id) || {}).status === 'checked').length;
+    return `<h3>${esc(a.title)}</h3><div class="muted">${hwTargetBadge(a)}${a.due ? ' · 마감 ' + md(a.due) : ''} · 확인 ${nChk}/${tg.length}${tg.length && nChk === tg.length ? ' <span class="badge b-green">✓ 확인 완료</span>' : ''}</div>
       ${a.desc ? `<div class="memo">${esc(a.desc)}</div>` : ''}
       <h2>제출 현황 (${tg.filter(s => subOf(aid, s.id)).length}/${tg.length})</h2>
       ${tg.length ? groupByCls(tg).map(([c, list]) => `<div class="clshead"><b>${esc(c)}</b><span class="muted">제출 ${list.filter(s => subOf(aid, s.id)).length}/${list.length}</span></div>` + list.map(s => {
@@ -1239,12 +1244,20 @@ async function copyShare(kind, id) {
   try { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); if (ok) { toast('카톡 공유 문구를 복사했어요. 단톡방에 붙여 넣어 주세요.'); return; } } catch (e) {}
   openModal(() => `<h3>카톡 공유 문구</h3><div class="muted">자동 복사가 안 돼서 직접 길게 눌러 복사해 주세요.</div><textarea style="min-height:180px;margin-top:10px">${esc(t)}</textarea>`);
 }
-function openModal(fn) { modalFn = fn; renderModal(); }
-function closeModal() { modalFn = null; armed = ''; $('#modal').innerHTML = ''; }
-function renderModal() {
+let modalStack = [];
+function openModal(fn) {
+  if (modalFn) { const sh = $('#modal .sheet'); modalStack.push({ fn: modalFn, top: sh ? sh.scrollTop : 0 }); }
+  modalFn = fn; renderModal(0);
+}
+function closeModal(all) {
+  armed = '';
+  if (!all && modalStack.length) { const prev = modalStack.pop(); modalFn = prev.fn; renderModal(prev.top); return; }
+  modalStack = []; modalFn = null; $('#modal').innerHTML = '';
+}
+function renderModal(setTop) {
   if (!modalFn) return;
   const h = modalFn(); if (h == null) { closeModal(); return; }
-  const old = $('#modal .sheet'), top = old ? old.scrollTop : 0;
+  const old = $('#modal .sheet'), top = setTop != null ? setTop : (old ? old.scrollTop : 0);
   $('#modal').innerHTML = `<div class="ov" onclick="if(event.target===this)closeModal()"><div class="sheet"><button class="x" onclick="closeModal()">×</button>${h}</div></div>`;
   $('#modal .sheet').scrollTop = top;
 }
