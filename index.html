@@ -158,7 +158,7 @@ const LS = {
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200); }
 
 
-const APP_VER = '2026.12.04-2';
+const APP_VER = '2026.12.04-3';
 const COLS = ['students', 'assignments', 'subs', 'points', 'tests', 'scores', 'notices', 'lectures', 'apps', 'config'];
 const S = { avgs: null }; COLS.forEach(c => S[c] = {});
 let loaded = false, loadNote = '', info = null, syncing = 0, loadSeq = 0;
@@ -503,6 +503,7 @@ function tDash() {
       <div class="stat"><b>${active.length}</b><span>진행 중 과제</span></div>
       <div class="stat"><b style="color:${waiting.length ? 'var(--blue)' : 'inherit'}">${waiting.length}</b><span>확인 대기</span></div>
     </div>
+    ${(() => { const old = usedClasses().filter(c => !c.live); return old.length ? `<div class="note tap" style="margin-top:12px;cursor:pointer" onclick="ttab='settings';render();scrollTo(0,0)">⚠️ 학생이 없는 옛 반 이름(<b>${old.map(c => esc(c.name)).join(', ')}</b>)으로 올린 글이 있어서 학생들에게 안 보여요. <u>설정 → 반 이름 바꾸기</u>에서 정리해 주세요.</div>` : ''; })()}
     <h2>반별 과제 현황</h2><p class="muted" style="margin:-4px 4px 10px">마감 전 과제와, 최근 2주 안에 마감됐지만 아직 확인이 안 끝난 과제 기준이에요.</p>
     ${classBoard(active, 'active')}`;
 }
@@ -873,6 +874,7 @@ function tSettings() {
     <div class="card"><b>관리자 PIN 바꾸기</b>
       <label>새 PIN (숫자 4자리 이상)</label><input id="npin" type="password" inputmode="numeric">
       <button class="btn primary full" onclick="savePin()">PIN 저장</button></div>
+    ${renameCard()}
     <div class="card"><b>포인트 정산</b><div class="muted">6개월이나 1년에 한 번 쓰세요. 누르면 ① 시트 전체를 백업 파일로 복사하고 ② 학생별 최종 포인트를 "포인트정산" 탭에 기록한 뒤 ③ 모든 학생의 포인트를 0으로 되돌려요.</div>
       <button class="btn danger full" onclick="arm('settle',settlePoints)">${armed === 'settle' ? '한 번 더 누르면 정산돼요' : '포인트 정산하고 0으로 시작하기'}</button>
       ${settleMsg ? `<div class="fb" style="margin-top:10px">${settleMsg}</div>` : ''}</div>
@@ -881,6 +883,37 @@ function tSettings() {
     <div class="card"><b>앱 버전</b><div class="muted">${APP_VER} · 새 기능을 적용했는데 이 번호가 그대로면 앱을 완전히 닫았다가 다시 열어 주세요.</div></div>
     <div class="card"><b>데이터 저장 위치</b><div class="muted">이 앱과 연결된 구글 시트에 저장돼요. 시트에서 기록을 보거나 백업할 수 있어요. 다른 기기에서 바꾼 내용은 1분마다 자동으로 반영돼요.</div>
       <button class="btn full" onclick="load();toast('새로 불러왔어요')">지금 새로 불러오기</button></div>`;
+}
+let rnFrom = '';
+function usedClasses() {
+  const now = new Set(classes()), used = new Map();
+  const add = (v, what) => String(v || '').split(',').filter(x => x && x !== '개별진도').forEach(x => { if (!used.has(x)) used.set(x, new Set()); if (what) used.get(x).add(what); });
+  classes().forEach(c => add(c));
+  [['assignments', '과제'], ['tests', '테스트'], ['notices', '공지'], ['lectures', '특강']].forEach(([c, w]) => Object.values(S[c] || {}).forEach(x => add(x.cls, w)));
+  (cfg().imgs || []).forEach(m => add(m.cls, '분기 안내문'));
+  return [...used.entries()].map(([name, w]) => ({ name, live: now.has(name), n: students().filter(s => s.cls === name).length, w: [...w] }))
+    .sort((x, y) => x.live - y.live || byKo(x.name, y.name));
+}
+function renameCard() {
+  const list = usedClasses(), old = list.filter(c => !c.live);
+  if (rnFrom && !list.some(c => c.name === rnFrom)) rnFrom = '';
+  return `<div class="card"><b>반 이름 바꾸기</b><div class="muted">반 이름을 바꾸면 그 반 학생들과, 그 반에 내 둔 과제·테스트·공지·특강·분기 안내문의 대상도 함께 바뀌어요.</div>
+    ${old.length ? `<div class="note" style="margin-top:10px">⚠️ 학생이 없는 옛 반 이름이 남아 있어요: <b>${old.map(c => esc(c.name)).join(', ')}</b><br>이 이름으로 올린 ${[...new Set(old.flatMap(c => c.w))].join('·')}은 학생들에게 안 보여요. 아래에서 지금 반 이름으로 바꿔 주세요.</div>` : ''}
+    <label>바꿀 반</label><select id="rnfrom" onchange="rnFrom=this.value">
+      <option value="">반을 고르세요</option>
+      ${list.map(c => `<option value="${esc(c.name)}" ${rnFrom === c.name ? 'selected' : ''}>${esc(c.name)} ${c.live ? '(' + c.n + '명)' : '(학생 없음 · 옛 이름)'}</option>`).join('')}</select>
+    <label>새 반 이름</label><input id="rnto" list="rnlist" placeholder="예: 중2A"><datalist id="rnlist">${classes().map(c => `<option value="${esc(c)}">`).join('')}</datalist>
+    <button class="btn primary full" onclick="renameClass()">반 이름 바꾸기</button></div>`;
+}
+async function renameClass() {
+  const from = ($('#rnfrom') || {}).value || '', to = (($('#rnto') || {}).value || '').trim();
+  if (!from) return toast('바꿀 반을 골라 주세요.');
+  if (!to) return toast('새 반 이름을 입력해 주세요.');
+  if (to === from) return toast('같은 이름이에요.');
+  if (to.indexOf(',') >= 0 || to === '개별진도') return toast('그 이름은 반 이름으로 쓸 수 없어요.');
+  syncing++;
+  try { const r = await call('renameClass', { from, to }); rnFrom = ''; toast(`'${from}' → '${to}'로 바꿨어요`); } catch (e) { toast(e.message); }
+  syncing--; await load(true);
 }
 async function savePin() {
   const p = $('#npin').value.trim();
