@@ -158,7 +158,7 @@ const LS = {
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2200); }
 
 
-const APP_VER = '2026.12.04-1';
+const APP_VER = '2026.12.04-2';
 const COLS = ['students', 'assignments', 'subs', 'points', 'tests', 'scores', 'notices', 'lectures', 'apps', 'config'];
 const S = { avgs: null }; COLS.forEach(c => S[c] = {});
 let loaded = false, loadNote = '', info = null, syncing = 0, loadSeq = 0;
@@ -1135,7 +1135,7 @@ function lectureBlock() {
   const myApps = Object.entries(S.apps || {}).filter(([, a]) => a.sid === sess.sid);
   const mySlots = lid => myApps.filter(([, a]) => a.lid === lid).map(([, a]) => a.slot);
   const list = lectures().filter(l => lecOpen(l) || mySlots(l.id).length);
-  if (!list.length) return '';
+  if (!list.length) return `<h2>🎓 특강 신청</h2><div class="card empty" style="padding:16px">지금 신청할 수 있는 특강이 없어요.</div>`;
   return `<h2>🎓 특강 신청</h2>` + list.map(l => {
     const mine = mySlots(l.id), my = mine.length, open = lecOpen(l), cap = +l.cap || 0;
     return `<div class="card"><div class="row between"><b class="grow">${esc(l.title)}</b>${my ? '<span class="badge b-green">신청 완료</span>' : open ? '<span class="badge b-blue">신청 중</span>' : '<span class="badge b-gray">마감</span>'}</div>
